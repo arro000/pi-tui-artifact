@@ -3,10 +3,10 @@ import { stripVTControlCharacters } from "node:util";
 import test from "node:test";
 import { widthOf } from "tui";
 import { diagramLines } from "./diagram.ts";
-import { layoutDemo, workspaceDemo } from "./workspace-demo.ts";
+import { layoutFixture, widgetFixture } from "./scripts/fixtures.ts";
 import { createPageView, parseWorkspace, renderPage, type Workspace } from "./workspace.ts";
 
-const sample = parseWorkspace(workspaceDemo);
+const sample = parseWorkspace(widgetFixture);
 
 type SinglePage = Extract<Workspace["pages"][number], { widget: unknown }>;
 function open(type: SinglePage["widget"]["type"], rows = 8) {
@@ -26,7 +26,7 @@ test("all workspace widgets render, including at a narrow width, and keep within
       assert.ok(lines.every((line) => widthOf(stripVTControlCharacters(line)) <= width), page.widget.type);
     }
   }
-  assert.match(open("Diagram").app.screen().join("\n"), /│ Modello o demo │/);
+  assert.match(open("Diagram").app.screen().join("\n"), /│ Spec in ingresso │/);
   assert.match(renderPage(open("Image").app).join(""), /\x1b\[0;38;2;/);
 });
 
@@ -68,6 +68,24 @@ test("select, dialog, checkbox and slider handle keyboard input locally", () => 
   assert.match(slider.screen()[0], /73/);
 });
 
+test("Stepper updates the title, illustration and copy together and keeps its step on resize", () => {
+  const view = createPageView({ title: "Cycle", widget: { type: "Stepper", steps: [
+    { title: "Intake", text: "Air flows in", pixels: ["#."] },
+    { title: "Compression", text: "Pressure rises", pixels: [".#"] },
+  ] } }, 60, 10);
+  const screen = () => stripVTControlCharacters(view.render().join("\n"));
+  assert.match(screen(), /1\/2 · Intake[\s\S]*⠁.*Air flows in/);
+  view.app.press("right");
+  assert.match(screen(), /2\/2 · Compression[\s\S]*⠈.*Pressure rises/);
+  assert.doesNotMatch(screen(), /⠁|Air flows in/);
+  view.app.press("right");
+  view.resize(22, 6);
+  assert.match(screen(), /2\/2 · Compression[\s\S]*⠈[\s\S]*Pressure rises/);
+  assert.ok(screen().split("\n").every((line) => widthOf(line) <= 22));
+  view.app.press("left");
+  assert.match(screen(), /1\/2 · Intake/);
+});
+
 test("rejects control sequences, malformed components, invalid parents, and mismatched image data", () => {
   for (const widget of [
     { type: "Markdown", text: "\x1b]8;;https://example.test\x07" },
@@ -75,6 +93,10 @@ test("rejects control sequences, malformed components, invalid parents, and mism
     { type: "Tree", items: [{ label: "loop", parent: 0 }] },
     { type: "Table", columns: ["a", "b"], rows: [["missing"]] },
     { type: "Image", width: 3, height: 2, rgb: "12abef" },
+    { type: "Stepper", steps: [{ title: "Only one", text: "test" }] },
+    { type: "Stepper", steps: [{ title: "OK", text: "test" }, { title: "Bad pixels", text: "test", pixels: ["#X"] }] },
+    { type: "Stepper", steps: Array.from({ length: 13 }, () => ({ title: "Step", text: "test" })) },
+    { type: "Stepper", steps: [{ title: "OK", text: "test" }, { title: "Unsafe", text: "\x1b[2J" }] },
     { type: "Unknown" },
   ]) {
     const spec = { root: "workspace", elements: { workspace: { type: "Workspace", props: { title: "Test", pages: [{ title: "Page", widget }] } } } };
@@ -84,7 +106,7 @@ test("rejects control sequences, malformed components, invalid parents, and mism
 
 
 test("layout columns stack on narrow terminals and reject invalid panel lists", () => {
-  const [page] = parseWorkspace(layoutDemo).pages;
+  const [page] = parseWorkspace(layoutFixture).pages;
   const view = createPageView(page, 100, 12);
   assert.match(stripVTControlCharacters(view.render()[0]), /Pipeline.*Decisioni/);
   view.resize(36, 12);
@@ -94,13 +116,13 @@ test("layout columns stack on narrow terminals and reject invalid panel lists", 
   assert.match(lines[6], /Decisioni/);
   assert.ok(lines.every((line) => widthOf(line) <= 36));
 
-  const spec = structuredClone(layoutDemo);
+  const spec = structuredClone(layoutFixture);
   spec.elements.workspace.props.pages[0] = { title: "Invalid", layout: "rows", panels: [] };
   assert.throws(() => parseWorkspace(spec));
 });
 
 test("Tab and Shift+Tab move between panels and reveal them in a short viewport", () => {
-  const [, page] = parseWorkspace(layoutDemo).pages;
+  const [, page] = parseWorkspace(layoutFixture).pages;
   const view = createPageView(page, 40, 7);
   assert.match(view.app.focused(), /^panel-0\//);
   view.app.input("!");
@@ -120,7 +142,7 @@ test("Tab and Shift+Tab move between panels and reveal them in a short viewport"
 
 
 test("branching diagrams render shared visual nodes and scroll; narrow widths preserve named links", () => {
-  const graphPage = parseWorkspace(layoutDemo).pages[2];
+  const graphPage = parseWorkspace(layoutFixture).pages[2];
   const wide = createPageView(graphPage, 64, 10);
   const screen = wide.app.screen().join("\n");
   assert.match(screen, /│ Catalogo │.*│ Zod │/);
@@ -141,7 +163,7 @@ test("bad graph references are rejected; cycles, long jumps and isolated nodes s
   const a = { id: "a", label: "界" };
   const b = { id: "b", label: "界面" };
   for (const nodes of [[a, a], [a]]) {
-    const spec = structuredClone(layoutDemo);
+    const spec = structuredClone(layoutFixture);
     spec.elements.workspace.props.pages[2] = { title: "Invalid", widget: { type: "Diagram", nodes, edges: [{ from: "a", to: "b", label: "broken" }] } };
     assert.throws(() => parseWorkspace(spec), /unique node IDs and known endpoints/);
   }
@@ -166,7 +188,7 @@ test("routes that would connect unrelated ports fall back to the exact edge list
 });
 
 test("resizing a diagram preserves the identities of equally named nodes", () => {
-  const spec = structuredClone(layoutDemo);
+  const spec = structuredClone(layoutFixture);
   spec.elements.workspace.props.pages[2] = { title: "Workers", widget: {
     type: "Diagram",
     nodes: [{ id: "east", label: "Worker" }, { id: "db", label: "DB" }, { id: "west", label: "Worker" }],
@@ -208,7 +230,7 @@ test("wrapped relation labels retain stable node references across resize", () =
 });
 
 test("Tab and Shift+Tab move the visible focus marker between side-by-side panels", () => {
-  const [page] = parseWorkspace(layoutDemo).pages;
+  const [page] = parseWorkspace(layoutFixture).pages;
   const view = createPageView(page, 96, 15);
   const header = () => stripVTControlCharacters(view.render()[0]);
   const initial = header();

@@ -13,6 +13,7 @@ const prose = z.string().max(4000).refine((value) => !unsafe.test(value.replaceA
 const pct = z.number().min(0).max(100);
 const series = z.array(pct).min(1).max(60);
 const options = z.array(label).min(1).max(20);
+const pixels = z.array(z.string().regex(/^[#.]{1,96}$/)).min(1).max(64);
 const widget = z.discriminatedUnion("type", [
   z.strictObject({ type: z.enum(["Text", "Markdown"]), text: prose }),
   z.strictObject({ type: z.literal("ScrollArea"), lines: z.array(label).min(1).max(100) }),
@@ -40,7 +41,10 @@ const widget = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("Slider"), value: pct }),
   z.strictObject({ type: z.literal("Switch"), checked: z.boolean() }),
   z.strictObject({ type: z.enum(["Button", "Dialog"]), message: prose }),
-  z.strictObject({ type: z.literal("PixelArt"), pixels: z.array(z.string().regex(/^[#.]{1,96}$/)).min(1).max(64) }),
+  z.strictObject({ type: z.literal("PixelArt"), pixels }),
+  z.strictObject({ type: z.literal("Stepper"), steps: z.array(z.strictObject({
+    title: label, text: prose, pixels: pixels.optional(),
+  })).min(2).max(12) }),
 ]);
 
 const panel = z.strictObject({ title: label, widget });
@@ -58,6 +62,8 @@ type Panel = z.infer<typeof panel>;
 function createPanel({ title, widget }: Panel, id: string) {
   const chart = createChart();
   const canvas = createCanvas("braille");
+  const steps = widget.type === "Stepper" ? widget.steps.map((_, i) => ({ value: String(i), label: String(i + 1) })) : [];
+  let stepOffset = 0;
   let dialog = false;
   let select = false;
   let pressed = false;
@@ -115,6 +121,34 @@ function createPanel({ title, widget }: Panel, id: string) {
         canvas.resize(Math.min(area.columns, 48), Math.min(area.rows, 16));
         widget.pixels.forEach((row, y) => [...row].forEach((pixel, x) => { if (pixel === "#") canvas.set(x, y, 0xffffff); }));
         return drawCanvas(frame, area, canvas);
+      case "Stepper": return Tabs.Root(frame, { ...props, items: steps, loop: false, onValueChange: () => { stepOffset = 0; } }, (root) => {
+        const index = Number(root.api.value());
+        const step = widget.steps[index];
+        Tabs.List(root, { ...area, rows: Math.min(1, area.rows) }, (part) =>
+          text(frame, area.x, area.y, `←/→ ${index + 1}/${steps.length} · ${step.title}`, part.focusWithin ? frame.theme.highlight : frame.theme.active, part.rect));
+        if (area.rows < 2 || area.columns < 2) return;
+        let body = { ...area, y: area.y + 1, rows: area.rows - 1 };
+        if (step.pixels) {
+          const across = body.columns >= 48;
+          const size = across ? Math.min(24, Math.floor(body.columns / 2)) : Math.floor(body.rows / 2);
+          if (size > 0) {
+            const [art, copy] = split(body, across ? "columns" : "rows", [size, -1], across ? 1 : 0);
+            body = copy;
+            const pixelWidth = Math.max(...step.pixels.map((row) => row.length));
+            canvas.resize(Math.min(art.columns, Math.ceil(pixelWidth / 2)), Math.min(art.rows, Math.ceil(step.pixels.length / 4)));
+            const scale = Math.min(1, canvas.width / pixelWidth, canvas.height / step.pixels.length);
+            step.pixels.forEach((row, y) => [...row].forEach((pixel, x) => {
+              if (pixel === "#") canvas.set(x * scale, y * scale, 0xffffff);
+            }));
+            drawCanvas(frame, art, canvas);
+          }
+        }
+        markdown ??= createMarkdown(frame.styles, frame.theme);
+        const lines = markdown.lines(step.text, Math.max(1, body.columns - 1));
+        ScrollArea.Root(frame, { ...props, id: `${id}-step-copy`, total: lines.length, offset: stepOffset,
+          onOffsetChange: (offset) => { stepOffset = offset; } }, (copy) =>
+          ScrollArea.Viewport(copy, body, (part) => drawLines(frame, part.rect, lines, copy.api.offset())));
+      });
       case "Input": return Input.Root(frame, { ...props, defaultValue: widget.value }, (root) => Input.Field(root, { ...area, rows: 1 }));
       case "Textarea": return Textarea.Root(frame, { ...props, defaultValue: widget.value }, (root) => Textarea.Field(root, area));
       case "Slider": return Slider.Root(frame, { ...props, defaultValue: widget.value }, (root) => Slider.Content(root, { ...area, rows: 1 }));

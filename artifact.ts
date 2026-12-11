@@ -19,13 +19,6 @@ const catalog = defineSchema((s) => ({
   catalog: s.object({ components: s.map({ props: s.zod() }) }),
 })).createCatalog({ components: { Dashboard: { props: dashboardProps } } });
 
-export const demo = {
-  root: "dashboard",
-  elements: { dashboard: { type: "Dashboard", props: {
-    title: "Deploy preview", progress: 72, history: [12, 21, 18, 35, 44, 58, 49, 72],
-  } } },
-};
-
 // shortcut: one static dashboard, generalize the tree only when a second layout is needed.
 export function parseArtifact(json: string) {
   if (json.length > 4096) throw new Error("Spec too large (max 4096 characters)");

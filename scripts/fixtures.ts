@@ -1,12 +1,12 @@
-import type { Workspace } from "./workspace.ts";
+import type { Workspace } from "../workspace.ts";
 
-export const workspaceDemo = {
+export const widgetFixture = {
   root: "workspace",
   elements: { workspace: { type: "Workspace", props: {
     title: "Architettura di Pi TUI Artifact",
     pages: [
       { title: "Flusso", widget: { type: "Diagram", edges: [
-        { from: "Modello o demo", to: "Validazione", label: "spec JSON" },
+        { from: "Spec in ingresso", to: "Validazione", label: "spec JSON" },
         { from: "Validazione", to: "Sessione Pi", label: "appendEntry" },
         { from: "Sessione Pi", to: "Renderer locale", label: "spec salvata" },
         { from: "Renderer locale", to: "Transcript Pi", label: "righe di testo" },
@@ -55,7 +55,7 @@ const architecture = {
   ],
 };
 
-export const layoutDemo = {
+export const layoutFixture = {
   root: "workspace",
   elements: { workspace: { type: "Workspace", props: {
     title: "Architettura interattiva",
@@ -70,6 +70,10 @@ export const layoutDemo = {
         { title: "Log", widget: { type: "ScrollArea", lines: Array.from({ length: 10 }, (_, i) => `Evento ${i + 1}`) } },
       ] },
       { title: "Diagramma completo", widget: architecture },
+      { title: "Sequenza", widget: { type: "Stepper", steps: [
+        { title: "Ingresso", text: "La spec entra nel parser.", pixels: ["#."] },
+        { title: "Uscita", text: "Il workspace viene mostrato.", pixels: [".#"] },
+      ] } },
     ],
   } satisfies Workspace } },
 };

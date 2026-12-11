@@ -1,8 +1,9 @@
 {
-  "name": "pi-tui-artifact-demo",
+  "name": "pi-tui-artifact",
   "private": true,
   "type": "module",
   "engines": { "node": ">=24" },
   "scripts": { "test": "node --test" },
+  "pi": { "extensions": ["./index.ts"] },
   "dependencies": { "@json-render/core": "0.24.0", "tui": "0.4.1", "zod": "^4.0.0" }
 }

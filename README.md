@@ -34,14 +34,11 @@ pi -e ./index.ts
 
 If Pi isn't installed, use `npm exec --package=@earendil-works/pi-coding-agent@1.9.1 -- pi -e ./index.ts` instead of the last line.
 
-In Pi, run **`/artifact-layout-demo`**, then **`/artifact-open`**. The demo creates a three-page workspace with diagrams, notes, and keyboard controls. It does not call a model. Demo content and some interface labels are in Italian.
+To keep the extension enabled, run `pi install .` from the repository after `npm ci`, then restart Pi or use `/reload`.
 
-| Command | What it does |
-| --- | --- |
-| `/artifact-demo` | Shows a progress dashboard in the transcript. |
-| `/artifact-workspace-demo` | Adds a gallery of supported widgets. |
-| `/artifact-layout-demo` | Adds the architecture and layout demo. |
-| `/artifact-open [number]` | Opens a workspace in the current branch; `1` is the latest. |
+Ask Pi: “Explain how a four-stroke gasoline engine works in an interactive artifact and open it when you're done.”
+
+Use **`/artifact-open [number]`** to reopen a workspace from the current branch; `1` is the latest and can be omitted.
 
 - **Ctrl+← / Ctrl+→** switches pages. **Tab / Shift+Tab** moves focus between panels; **▶** marks the focused panel.
 - **Arrows / Enter / Space** interact with the focused widget. **Home / End** jumps to the start or end of scrollable content.
@@ -49,7 +46,9 @@ In Pi, run **`/artifact-layout-demo`**, then **`/artifact-open`**. The demo crea
 
 ## Artifact Specs
 
-The extension registers the `show_artifact` tool. Its `spec` argument is a JSON string describing a `Dashboard` or `Workspace`. Here's a small workspace spec:
+The `show_artifact` tool takes a JSON string in `spec`. For a `Workspace`, the agent can pass `open: true` to open a modal after the answer finishes in interactive Pi. If several workspaces request it in the same response, only the last one opens. Without `open: true`, or for a `Dashboard`, the artifact stays in the transcript. Closing a modal leaves the preview where it was.
+
+Here's a small workspace spec:
 
 ```json
 {
@@ -83,7 +82,21 @@ The extension registers the `show_artifact` tool. Its `spec` argument is a JSON 
 }
 ```
 
-Use `{title, widget}` for a single-widget page or `{title, layout, panels}` for multiple panels. For diagrams, node IDs must be unique and edges must refer to existing nodes. If `nodes` is omitted, edge endpoints serve as both IDs and labels. See [the widget gallery](workspace-demo.ts) for more examples and [the schema](workspace.ts) for validation rules.
+Use `{title, widget}` for a single-widget page or `{title, layout, panels}` for multiple panels. For diagrams, node IDs must be unique and edges must refer to existing nodes. If `nodes` is omitted, edge endpoints serve as both IDs and labels. See [the schema](workspace.ts) for supported widgets and validation rules.
+
+A `Stepper` keeps a sequence on one page. Pass 2–12 steps, each with a `title`, Markdown `text`, and optional `pixels` (`#` for drawn pixels, `.` for empty pixels):
+
+```json
+{
+  "type": "Stepper",
+  "steps": [
+    {"title": "Intake", "text": "The piston moves down.", "pixels": ["#..#", "#..#", "####"]},
+    {"title": "Compression", "text": "The piston moves up.", "pixels": ["#..#", "####", "#..#"]}
+  ]
+}
+```
+
+In the modal, use **← / →** on the step header to change frames. **Tab** moves focus to the explanation so you can scroll it; **Ctrl+← / Ctrl+→** still changes workspace pages.
 
 ## Privacy And Limits
 
@@ -100,7 +113,7 @@ npm test
 python3 scripts/smoke-tui.py
 ```
 
-The smoke test needs Python 3, a Unix PTY, and `pi` on your `PATH`. It exercises Pi in fullscreen and regular modes using temporary sessions, without sending model prompts.
+The smoke test needs Python 3, a Unix PTY, and `pi` on your `PATH`. It exercises Pi in fullscreen and regular modes using temporary sessions and an in-process model fixture. It does not contact a model provider.
 
 - [`index.ts`](index.ts) integrates commands, tools, and transcript previews with Pi.
 - [`artifact.ts`](artifact.ts) renders dashboards; [`workspace.ts`](workspace.ts) and [`diagram.ts`](diagram.ts) handle layouts, widgets, and diagrams.
